@@ -1784,10 +1784,44 @@ def _tts_chunks(text, limit=180):
     return chunks[:12]
 
 
+# --- v307: named voices for AI Voiceover (Microsoft Edge Read-Aloud via
+# edge-tts). voice-id -> (edge voice name, rate, pitch, Google-lang fallback).
+# Any id NOT in this map keeps the exact Google-TTS behaviour below.
+TTS_VOICES307 = {
+    "ur-male": ("ur-PK-AsadNeural", "+0%", "+0Hz", "ur"),
+    "ur-female": ("ur-PK-UzmaNeural", "+0%", "+0Hz", "ur"),
+    "hi-male": ("hi-IN-MadhurNeural", "+0%", "+0Hz", "hi"),
+    "hi-female": ("hi-IN-SwaraNeural", "+0%", "+0Hz", "hi"),
+    "en-male": ("en-US-GuyNeural", "+0%", "+0Hz", "en"),
+    "en-female": ("en-US-JennyNeural", "+0%", "+0Hz", "en"),
+    "en-narrator": ("en-GB-RyanNeural", "+0%", "+0Hz", "en"),
+    "child": ("en-US-JennyNeural", "+10%", "+30Hz", "en"),
+    "oldman": ("en-GB-RyanNeural", "-15%", "-20Hz", "en"),
+    "cartoon": ("en-US-JennyNeural", "+15%", "+45Hz", "en"),
+}
+
+
+def _tts_edge307(text, voice_name, rate, pitch):
+    """Synthesize with edge-tts. Raises on ANY failure — the caller then
+    falls back to the Google route, so /tts can never break."""
+    import edge_tts
+    comm = edge_tts.Communicate(text, voice_name, rate=rate, pitch=pitch)
+    audio = b""
+    for chunk in comm.stream_sync():
+        if chunk["type"] == "audio":
+            audio += chunk["data"]
+    if len(audio) < 500:
+        raise RuntimeError("edge-tts returned no audio")
+    return audio
+
+
 @app.post("/tts")
 def tts(payload: dict, x_dt_key: str = Header(default="")):
     """AI Voiceover: real speech from text (Google Translate TTS route —
-    free, no key). Returns one MP3 (chunks concatenated)."""
+    free, no key). Returns one MP3 (chunks concatenated).
+    v307: an optional whitelisted `voice` id in the payload switches to a
+    named Microsoft Edge voice (edge-tts); on any edge-tts error the exact
+    Google route below runs instead, in the voice's own language."""
     check_key(x_dt_key)
     text = (payload.get("text") or "").strip()
     lang = (payload.get("lang") or "en").strip().lower()[:5] or "en"
@@ -1795,6 +1829,19 @@ def tts(payload: dict, x_dt_key: str = Header(default="")):
         raise HTTPException(400, "No text given.")
     if len(text) > 1200:
         text = text[:1200]
+    spec = TTS_VOICES307.get((payload.get("voice") or "").strip().lower()[:20])
+    if spec is not None:
+        ev_name, ev_rate, ev_pitch, ev_lang = spec
+        try:
+            from concurrent.futures import ThreadPoolExecutor as _TPE307
+            with _TPE307(max_workers=1) as _pool307:
+                audio = _pool307.submit(
+                    _tts_edge307, text, ev_name, ev_rate, ev_pitch
+                ).result(timeout=60)
+            return Response(content=audio, media_type="audio/mpeg", headers={
+                "Content-Disposition": 'attachment; filename="dahot-voiceover.mp3"'})
+        except Exception:
+            lang = ev_lang  # Google fallback speaks the voice's language
     audio = b""
     for chunk in _tts_chunks(text):
         q = urllib.parse.urlencode(

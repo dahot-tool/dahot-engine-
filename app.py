@@ -1788,6 +1788,7 @@ def _tts_chunks(text, limit=180):
 # edge-tts). voice-id -> (edge voice name, rate, pitch, Google-lang fallback).
 # Any id NOT in this map keeps the exact Google-TTS behaviour below.
 TTS_VOICES307 = {
+    "ar-male": ("ar-SA-HamedNeural", "+0%", "+0Hz", "ar"),
     "ur-male": ("ur-PK-AsadNeural", "+0%", "+0Hz", "ur"),
     "ur-female": ("ur-PK-UzmaNeural", "+0%", "+0Hz", "ur"),
     "hi-male": ("hi-IN-MadhurNeural", "+0%", "+0Hz", "hi"),

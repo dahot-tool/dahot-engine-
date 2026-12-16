@@ -10,6 +10,8 @@ FROM python:3.12-slim
 # NodeSource 22.x line).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates gnupg \
+      build-essential python3 pkg-config \
+      libcairo2-dev libpango1.0-dev libjpeg62-turbo-dev libgif-dev librsvg2-dev \
  && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
  && apt-get install -y --no-install-recommends nodejs \
  && rm -rf /var/lib/apt/lists/*
@@ -24,7 +26,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # to pot/build/ at build time so container start stays instant and the
 # 256 MB free-tier RAM never pays for a TypeScript build at runtime.
 COPY pot/package.json pot/package-lock.json ./pot/
-RUN cd pot && npm ci --no-audit --no-fund
+RUN cd pot && (npm ci --no-audit --no-fund || npm ci --no-audit --no-fund || npm ci --no-audit --no-fund)
 COPY pot/src ./pot/src
 COPY pot/types ./pot/types
 COPY pot/tsconfig.json ./pot/tsconfig.json
